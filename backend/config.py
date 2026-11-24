@@ -41,6 +41,7 @@ class RadarNoticeConfig:
     url: str
     cache_seconds: int
     timeout_seconds: int
+    archive_dir: str
 
 
 @dataclass
@@ -85,6 +86,8 @@ def _parse_radar_notice(data: dict | None) -> RadarNoticeConfig:
         url=str(data.get("url", "https://www.cwa.gov.tw/Data/js/Data_News.js")),
         cache_seconds=int(data.get("cache_seconds", 600)),
         timeout_seconds=int(data.get("timeout_seconds", 5)),
+        # 相對路徑以專案根目錄為基準；空字串代表不保存。每天一個檔：YYYY-MM-DD.jsonl
+        archive_dir=str(data.get("archive_dir", "docs")),
     )
 
 
