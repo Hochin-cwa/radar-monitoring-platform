@@ -134,6 +134,22 @@ function _groupAllDown(list) {
   });
 }
 
+/**
+ * 公告期間是否涵蓋現在。解析「自YYYY年MM月DD日HH時MM分至YYYY年MM月DD日HH時MM分」（台灣時間 +08:00）。
+ * 無法解析出完整期間時回傳 true（寧可多顯示，避免漏掉公告）。
+ */
+function _noticeCoversNow(message, now = new Date()) {
+  const re = /(\d{4})年(\d{1,2})月(\d{1,2})日(\d{1,2})時(\d{1,2})分/g;
+  const ts = [];
+  let m;
+  while ((m = re.exec(message || '')) !== null) {
+    const p = n => String(n).padStart(2, '0');
+    ts.push(new Date(`${m[1]}-${p(m[2])}-${p(m[3])}T${p(m[4])}:${p(m[5])}:00+08:00`).getTime());
+  }
+  if (ts.length < 2 || ts.some(Number.isNaN)) return true;
+  return now.getTime() >= ts[0] && now.getTime() <= ts[1];
+}
+
 // ── 儀器：渲染 ────────────────────────────────────────────
 /**
  * 計算首頁某群組卡片點擊後，要連往儀器頁的 URL。
@@ -202,13 +218,13 @@ function _renderInstruments(instruments, notices = []) {
     if (isAlert) {
       const names = [...new Set(alertInsts.map(_stationChinese))];
       detail = `<div class="light-card-diff diff-alert-red">異常：${_escape(names.join('、'))}</div>`;
-      // 全部中斷時，附上 CWA 公告（公告站名與群組名稱相符者）
-      if (_groupAllDown(list)) {
-        const msgs = notices.filter(n => n.station === g.label).map(n => n.message);
-        if (msgs.length > 0) {
-          detail += msgs.map(m =>
-            `<div class="light-card-diff" style="color:#facc15">📢 ${_escape(m)}</div>`).join('');
-        }
+      // 群組有異常時，附上 CWA 公告（站名相符，且公告期間涵蓋現在）
+      const msgs = notices
+        .filter(n => n.station === g.label && _noticeCoversNow(n.message))
+        .map(n => n.message);
+      if (msgs.length > 0) {
+        detail += msgs.map(m =>
+          `<div class="light-card-diff" style="color:#facc15">📢 ${_escape(m)}</div>`).join('');
       }
     } else {
       detail = `<div class="light-card-diff diff-ok">正常（${list.length} 項）</div>`;
@@ -505,14 +521,14 @@ function _renderComputerRanking(items) {
 
 // ── 資料刷新 ──────────────────────────────────────────────
 /**
- * 只有在某群組全部中斷時才查詢 CWA 公告；查詢失敗不影響首頁其他顯示。
+ * 只有在任一儀器異常時才查詢 CWA 公告；查詢失敗不影響首頁其他顯示。
  */
 async function _loadNoticesIfNeeded(instruments) {
   const byGroup = {};
   for (const inst of instruments) {
     (byGroup[_groupKeyForInstrument(inst)] = byGroup[_groupKeyForInstrument(inst)] || []).push(inst);
   }
-  if (!Object.values(byGroup).some(_groupAllDown)) return [];
+  if (!Object.values(byGroup).some(list => list.some(_instrumentAlert))) return [];
   try {
     const res = await fetchRadarNotices();
     return res.notices || [];
