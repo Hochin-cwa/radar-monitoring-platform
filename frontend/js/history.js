@@ -807,10 +807,10 @@
     // 計算單一儀器的燈號等級與狀態文字
     function _instrumentLevel(inst) {
       const diff = inst.diff_time_minutes;
-      const ty = inst.threshold_yellow ?? 10;
-      const to = inst.threshold_orange ?? 15;
-      const tr = inst.threshold_red ?? 20;
-      if (diff == null || diff >= 14400) return { level: 'disconnected', badgeText: '⚠ 斷線' };
+      const ty = inst.threshold_yellow;
+      const to = inst.threshold_orange;
+      const tr = inst.threshold_red;
+      if (diff == null || diff > ALERT_RULES.instrument.disconnect_minutes) return { level: 'disconnected', badgeText: '⚠ 斷線' };
       if (diff > tr) return { level: 'red', badgeText: '⚠ 異常' };
       if (diff > to) return { level: 'orange', badgeText: '⚠ 異常' };
       if (diff > ty) return { level: 'yellow', badgeText: '⚠ 異常' };
@@ -820,6 +820,7 @@
     // ── 右欄：載入同 IP 的儀器（下拉式選單，含狀態燈號） ────────
     async function loadRelatedInstruments() {
       try {
+        await loadAlertRules();
         const data = await fetchCurrentStatus();
         const instruments = data.instruments || [];
         const related = instruments.filter(i => i.ip === IP);

@@ -1,0 +1,79 @@
+# ============================================================
+# 警示條件集中設定檔
+#
+# 本檔是全站警示條件的唯一來源。後端（alert_service）直接讀取，
+# 前端透過 GET /api/v1/alert-rules 取得，不需改程式碼。
+# 修改本檔存檔後，後端會依檔案修改時間自動重新載入（不需重啟），
+# 前端於下一次自動刷新（60 秒）或重新整理頁面時生效。
+# 格式錯誤或數值順序不合理時，後端沿用上一份有效設定並記錄 log。
+# ============================================================
+
+# ── 儀器：檔案時間差（diff，單位：分鐘）──────────────────────
+# 燈號：diff <= yellow 綠；<= orange 黃；<= red 橙；> red 紅。
+# diff 為 NULL 或 > disconnect_minutes 為「斷線」（灰）。
+instrument:
+  # 資料週期 T 的預設值。未個別設定的儀器：
+  #   yellow = T + yellow, orange = T + orange, red = T + red
+  default_interval_minutes: 7
+  offsets_minutes:
+    yellow: 5
+    orange: 10
+    red: 20
+  disconnect_minutes: 14400
+  # 個別儀器閾值（分鐘，直接指定，優先於上面的 T + 偏移量）。
+  # 鍵為 file_type；沒列在這裡的儀器使用推算值。需 0 < yellow < orange < red
+  overrides:
+    DS_gfsefs:    {yellow: 2000, orange: 4000, red: 6000}
+    DS_skewt:     {yellow: 2000, orange: 4000, red: 6000}
+    HFradar_bg00: {yellow: 30, orange: 40, red: 50}
+    HFradar_dj00: {yellow: 30, orange: 40, red: 50}
+    HFradar_dt00: {yellow: 30, orange: 40, red: 50}
+    HFradar_gy00: {yellow: 30, orange: 40, red: 50}
+    HFradar_sl00: {yellow: 30, orange: 40, red: 50}
+    HFradar_ya00: {yellow: 30, orange: 40, red: 50}
+    HFradar_ya01: {yellow: 30, orange: 40, red: 50}
+    RCCL_asd_60:  {yellow: 60, orange: 70, red: 80}
+    RCCL_bufr_60: {yellow: 60, orange: 70, red: 80}
+    RCDS_asd_60:  {yellow: 60, orange: 70, red: 80}
+    RCDS_bufr_60: {yellow: 60, orange: 70, red: 80}
+
+# ── 電腦頁（computers.html）三段燈號 ─────────────────────────
+# 單台電腦取下列各項中最嚴重的燈號。
+computer:
+  # 記憶體使用率（%）：> 值 即觸發。需 yellow < orange < red
+  memory_used_pct:
+    yellow: 60
+    orange: 70
+    red: 80
+  # 磁碟剩餘空間（%）：< 值 即觸發。需 yellow > orange > red
+  # 磁碟使用率排行榜（首頁 Top 5）也使用同一組數值（使用率 > 100 - 值）
+  disk_free_pct:
+    yellow: 10
+    orange: 5
+    red: 1
+  # CPU 資料更新逾時（分鐘）：> 值 即觸發。需 yellow < orange < red
+  # 資料時間為空或無法解析時，直接判紅。
+  cpu_update_timeout_min:
+    yellow: 3
+    orange: 10
+    red: 30
+
+# ── 首頁（index.html）紅燈規則 ───────────────────────────────
+# 首頁只分紅燈 / 綠燈。
+#   記憶體紅燈 = computer.memory_used_pct.red（> 值）
+#   磁碟紅燈   = 使用率 > 100 - computer.disk_free_pct.red
+# 其餘紅燈條件如下。
+homepage:
+  # CPU 15 分鐘平均負載（LOAD_15）：> 值 即紅燈
+  cpu_load15_red: 10
+  # CPU 資料更新逾時（分鐘）：> 值 即紅燈（與電腦頁的 30 分鐘不同）
+  cpu_update_timeout_min_red: 10
+
+# ── 首頁 Top 5 排行榜色階 ────────────────────────────────────
+# CPU 負載（LOAD_1）條的顏色，依其佔最大值（至少 100）的百分比：>= 值 即套用。
+# 記憶體、磁碟排行榜沿用 computer 區段的數值。
+ranking:
+  cpu_load1_bar_pct:
+    yellow: 40
+    orange: 60
+    red: 80

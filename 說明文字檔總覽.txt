@@ -12,7 +12,6 @@ Python 檔案說明文字檔總覽
 │ backend/database.py                                         │ backend/database_說明.txt                                    │
 │ backend/models.py                                           │ backend/models_說明.txt                                      │
 │ backend/routers/completeness.py                             │ backend/routers/completeness_說明.txt                        │
-│ backend/routers/instruments.py                              │ backend/routers/instruments_說明.txt                         │
 │ backend/routers/system.py                                   │ backend/routers/system_說明.txt                              │
 │ backend/services/alert_service.py                           │ backend/services/alert_service_說明.txt                      │
 │ backend/services/completeness_service.py                    │ backend/services/completeness_service_說明.txt               │
@@ -50,10 +49,6 @@ backend/models_說明.txt
 backend/routers/completeness_說明.txt
   /api/v1/completeness/* 路由層。說明兩個端點的輸入驗證、
   預設時間範圍計算（24 小時），以及 503/422 錯誤回應條件。
-
-backend/routers/instruments_說明.txt
-  /api/v1/instruments/* 路由層。說明儀器列表查詢與閾值更新端點，
-  包含 404（儀器不存在）與 422（負數閾值）的驗證邏輯。
 
 backend/routers/system_說明.txt
   /api/v1/system/current 和 /api/v1/disk/current 路由層。

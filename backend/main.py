@@ -11,10 +11,10 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from backend.routers.alert_rules import router as alert_rules_router
 from backend.routers.completeness import router as completeness_router
 from backend.routers.computers import router as computers_router
 from backend.routers.history import router as history_router
-from backend.routers.instruments import router as instruments_router
 from backend.routers.radar_notices import router as radar_notices_router
 
 # ---------------------------------------------------------------------------
@@ -143,9 +143,9 @@ class SecurityHeadersMiddleware:
 
 app.add_middleware(SecurityHeadersMiddleware)
 
+app.include_router(alert_rules_router)
 app.include_router(completeness_router)
 app.include_router(computers_router)
-app.include_router(instruments_router)
 app.include_router(history_router)
 app.include_router(radar_notices_router)
 
