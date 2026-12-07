@@ -38,17 +38,6 @@ def _make_instrument(file_type="RADAR_A", is_alert=False, diff=5.0, dept="wrs"):
     )
 
 
-def _make_instrument_dict(file_type="RADAR_A"):
-    return {
-        "file_type": file_type,
-        "equipment_name": f"站台 {file_type}",
-        "interval_minutes": 7.0,
-        "threshold_yellow": 12.0,
-        "threshold_orange": 17.0,
-        "threshold_red": 27.0,
-    }
-
-
 # ── GET /api/v1/completeness/current ────────────────────────
 
 class TestCurrentStatus:
@@ -96,101 +85,6 @@ class TestCurrentStatus:
         data = res.json()
         assert data["status"] == "ok"
         assert data["instruments"][0]["file_type"] == "RADAR_CACHED"
-
-
-# ── GET /api/v1/instruments ──────────────────────────────────
-
-class TestGetInstruments:
-    """需求 5.1：從 FileTypeList 取得所有儀器清單"""
-
-    def test_returns_200_with_instruments_list(self):
-        """GET /api/v1/instruments 回傳 200 與儀器清單（mock DB）"""
-        instruments = [_make_instrument_dict("RADAR_A"), _make_instrument_dict("RADAR_B")]
-        with patch("backend.routers.instruments.list_instruments", return_value=instruments):
-            res = client.get("/api/v1/instruments")
-        assert res.status_code == 200
-        data = res.json()
-        assert "instruments" in data
-        assert len(data["instruments"]) == 2
-
-    def test_instrument_list_has_interval_and_threshold_fields(self):
-        """儀器清單包含 interval_minutes 與三段閾值欄位"""
-        instruments = [_make_instrument_dict("RADAR_A")]
-        with patch("backend.routers.instruments.list_instruments", return_value=instruments):
-            res = client.get("/api/v1/instruments")
-        item = res.json()["instruments"][0]
-        assert item["interval_minutes"] == 7.0
-        assert item["threshold_yellow"] == 12.0
-        assert item["threshold_orange"] == 17.0
-        assert item["threshold_red"] == 27.0
-
-    def test_returns_empty_list_when_db_unavailable(self):
-        """DB 不可用時回傳空清單（不回傳 503）"""
-        with patch("backend.routers.instruments.list_instruments", return_value=[]):
-            res = client.get("/api/v1/instruments")
-        assert res.status_code == 200
-        assert res.json()["instruments"] == []
-
-
-# ── POST /api/v1/instruments/{file_type}/threshold ───────────
-
-class TestUpdateThreshold:
-    """需求 5.5：三段閾值驗證與儀器存在性檢查"""
-
-    def test_returns_422_for_negative_threshold(self):
-        """POST 負數閾值回傳 422（需求 5.5，gt=0.0）"""
-        res = client.post(
-            "/api/v1/instruments/RADAR_A/threshold",
-            json={"threshold_yellow": -1.0, "threshold_orange": 20.0, "threshold_red": 30.0},
-        )
-        assert res.status_code == 422
-
-    def test_returns_422_for_zero_threshold(self):
-        """POST 閾值=0 回傳 422（需求 5.5，gt=0.0）"""
-        res = client.post(
-            "/api/v1/instruments/RADAR_A/threshold",
-            json={"threshold_yellow": 0.0, "threshold_orange": 20.0, "threshold_red": 30.0},
-        )
-        assert res.status_code == 422
-
-    def test_returns_404_for_nonexistent_file_type(self):
-        """POST 不存在的 file_type 且 DB 回傳非空清單時回傳 404（需求 5.5）"""
-        known_instruments = [_make_instrument_dict("RADAR_A")]
-        with patch("backend.routers.instruments.list_instruments",
-                   return_value=known_instruments):
-            res = client.post(
-                "/api/v1/instruments/NONEXISTENT_TYPE/threshold",
-                json={"threshold_yellow": 15.0, "threshold_orange": 20.0, "threshold_red": 30.0},
-            )
-        assert res.status_code == 404
-
-    def test_returns_200_for_valid_thresholds(self):
-        """POST 有效三段閾值回傳 200 並原樣回傳設定值"""
-        instruments = [_make_instrument_dict("RADAR_A")]
-        with patch("backend.routers.instruments.list_instruments",
-                   return_value=instruments), \
-             patch("backend.routers.instruments.set_instrument_thresholds_direct") as mock_set:
-            res = client.post(
-                "/api/v1/instruments/RADAR_A/threshold",
-                json={"threshold_yellow": 15.0, "threshold_orange": 20.0, "threshold_red": 30.0},
-            )
-        assert res.status_code == 200
-        data = res.json()
-        assert data["file_type"] == "RADAR_A"
-        assert data["threshold_yellow"] == 15.0
-        assert data["threshold_orange"] == 20.0
-        assert data["threshold_red"] == 30.0
-        mock_set.assert_called_once_with("RADAR_A", 15.0, 20.0, 30.0)
-
-    def test_allows_update_when_db_unavailable(self):
-        """DB 不可用（list_instruments 回傳空）時允許更新任意 file_type（不回傳 404）"""
-        with patch("backend.routers.instruments.list_instruments", return_value=[]), \
-             patch("backend.routers.instruments.set_instrument_thresholds_direct"):
-            res = client.post(
-                "/api/v1/instruments/ANY_TYPE/threshold",
-                json={"threshold_yellow": 5.0, "threshold_orange": 10.0, "threshold_red": 20.0},
-            )
-        assert res.status_code == 200
 
 
 # ── GET /api/v1/history/{file_type} ─────────────────────────

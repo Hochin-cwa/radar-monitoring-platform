@@ -61,13 +61,14 @@ function _clearStatus() {
   document.getElementById('status-bar').className = 'status-bar hidden';
 }
 
-const DISCONNECT_THRESHOLD_MIN = 14400;
+// 斷線門檻與各儀器閾值皆由 config/alert_rules.yaml 決定
+// （經 API 取得，見 api.js 的 ALERT_RULES）。
 
 function _alertClass(diff, inst) {
-  if (diff == null || diff > DISCONNECT_THRESHOLD_MIN) return 'disconnected';
-  const red    = inst.threshold_red    ?? 20;
-  const orange = inst.threshold_orange ?? 15;
-  const yellow = inst.threshold_yellow ?? 10;
+  if (diff == null || diff > ALERT_RULES.instrument.disconnect_minutes) return 'disconnected';
+  const red    = inst.threshold_red;
+  const orange = inst.threshold_orange;
+  const yellow = inst.threshold_yellow;
   if (diff > red)    return 'alert-red';
   if (diff > orange) return 'alert-orange';
   if (diff > yellow) return 'alert-yellow';
@@ -126,12 +127,12 @@ function _makeCard(inst, opts = {}) {
 
 function _isNormal(inst) {
   const diff = inst.diff_time_minutes;
-  return diff != null && diff <= (inst.threshold_yellow ?? 10) && diff <= DISCONNECT_THRESHOLD_MIN;
+  return diff != null && diff <= inst.threshold_yellow && diff <= ALERT_RULES.instrument.disconnect_minutes;
 }
 
 function _isDisconnected(inst) {
   const diff = inst.diff_time_minutes;
-  return diff == null || diff > DISCONNECT_THRESHOLD_MIN;
+  return diff == null || diff > ALERT_RULES.instrument.disconnect_minutes;
 }
 
 function _isAbnormal(inst) {
@@ -302,6 +303,7 @@ function _renderInstruments(instruments) {
 
 async function _refreshData() {
   try {
+    await loadAlertRules();
     const data = await fetchCurrentStatus();
     _renderInstruments(data.instruments);
     _clearStatus();

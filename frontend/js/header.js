@@ -6,7 +6,7 @@
  *
  * 參數（放在 <script> 標籤上）：
  *   data-active   目前頁面對應的導覽鍵，用來標示 active 連結。
- *                 可用值：index | instruments | computers | settings | environment
+ *                 可用值：index | instruments | computers | environment
  *   data-no-refresh  若存在，時間列不顯示「刷新」按鈕（例如設定頁）。
  *   data-timebar-html  自訂時間列（time-bar）內的 HTML。若提供，將取代預設的
  *                 本地/UTC 時間顯示（例如環境監控頁顯示 IP／設備）。
@@ -28,7 +28,6 @@
     { key: 'index',       href: '/index.html',                                  label: '首頁' },
     { key: 'instruments', href: '/instruments.html',                            label: '儀器即時狀況' },
     { key: 'computers',   href: '/computers.html',                              label: '電腦即時狀況' },
-/*  { key: 'settings',    href: '/settings.html',                               label: '閾值設定' }, */
     { key: 'environment', href: '/environment-history.html?ip=192.168.178.19',  label: '環境監控' },
   ];
 

@@ -42,27 +42,24 @@ async function apiFetch(path, options = {}) {
   }
 }
 
+/**
+ * 警示條件（來源：後端 config/alert_rules.yaml）。
+ * 各頁在每次刷新資料前呼叫 loadAlertRules()，之後以 ALERT_RULES 讀取。
+ * 取得失敗時沿用上一次成功取得的內容；從未成功過則拋出錯誤。
+ */
+let ALERT_RULES = null;
+async function loadAlertRules() {
+  try {
+    ALERT_RULES = await apiFetch('/alert-rules');
+  } catch (e) {
+    if (!ALERT_RULES) throw e;
+  }
+  return ALERT_RULES;
+}
+
 /** 取得所有儀器即時警示狀態 */
 async function fetchCurrentStatus() {
   return apiFetch('/completeness/current');
-}
-
-/** 取得所有儀器清單與閾值 */
-async function fetchInstruments() {
-  return apiFetch('/instruments');
-}
-
-/**
- * 更新儀器閾值
- * @param {string} fileType
- * @param {{ threshold_yellow: number, threshold_orange: number, threshold_red: number }} thresholds
- */
-async function updateThreshold(fileType, thresholds) {
-  return apiFetch(`/instruments/${encodeURIComponent(fileType)}/threshold`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(thresholds),
-  });
 }
 
 /** 取得電腦統一狀態（系統 + 磁碟合併） */

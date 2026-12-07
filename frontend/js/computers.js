@@ -1,10 +1,8 @@
 /**
  * computers.js — 電腦即時狀況頁面控制器
  * 每台電腦以單一統一卡片呈現，同時顯示系統指標與磁碟資料，依科別分組。
- * 三段燈號門檻：
- *   記憶體：>60% 黃、>70% 橙、>80% 紅
- *   磁碟剩餘：<10% 黃、<5% 橙、<1% 紅
- *   CPU 更新逾時：>3分鐘 黃、>10分鐘 橙、>30分鐘 紅
+ * 三段燈號門檻統一由 config/alert_rules.yaml（computer 區段）設定，
+ * 經 GET /api/v1/alert-rules 取得（見 api.js 的 ALERT_RULES）。
  */
 
 const REFRESH_INTERVAL_MS = 60_000;
@@ -14,19 +12,6 @@ let _lastItems = null;
 let _lastDiskError = false;
 
 // DEPT_LABELS / DEPT_ORDER 統一由 /js/labels.js 提供。
-
-// ── 門檻常數 ──────────────────────────────────────────────
-const MEM_YELLOW = 60;
-const MEM_ORANGE = 70;
-const MEM_RED    = 80;
-
-const DISK_FREE_YELLOW = 10;
-const DISK_FREE_ORANGE = 5;
-const DISK_FREE_RED    = 1;
-
-const CPU_TIMEOUT_YELLOW = 3;
-const CPU_TIMEOUT_ORANGE = 10;
-const CPU_TIMEOUT_RED    = 30;
 
 // ── 工具函式 ──────────────────────────────────────────────
 function _pad(n) { return String(n).padStart(2, '0'); }
@@ -75,9 +60,10 @@ function _orderedKeys(groups) {
  */
 function _memLevel(memPct) {
   if (memPct == null) return 'ok';
-  if (memPct > MEM_RED)    return 'red';
-  if (memPct > MEM_ORANGE) return 'orange';
-  if (memPct > MEM_YELLOW) return 'yellow';
+  const t = ALERT_RULES.computer.memory_used_pct;
+  if (memPct > t.red)    return 'red';
+  if (memPct > t.orange) return 'orange';
+  if (memPct > t.yellow) return 'yellow';
   return 'ok';
 }
 
@@ -89,9 +75,10 @@ function _memLevel(memPct) {
 function _diskLevel(usedPct) {
   if (usedPct == null) return 'ok';
   const free = 100 - usedPct;
-  if (free < DISK_FREE_RED)    return 'red';
-  if (free < DISK_FREE_ORANGE) return 'orange';
-  if (free < DISK_FREE_YELLOW) return 'yellow';
+  const t = ALERT_RULES.computer.disk_free_pct;
+  if (free < t.red)    return 'red';
+  if (free < t.orange) return 'orange';
+  if (free < t.yellow) return 'yellow';
   return 'ok';
 }
 
@@ -105,9 +92,10 @@ function _cpuTimeoutLevel(serverTimeStr) {
   const lastUpdate = new Date(serverTimeStr);
   if (isNaN(lastUpdate.getTime())) return 'red';
   const diffMin = (Date.now() - lastUpdate.getTime()) / 60000;
-  if (diffMin > CPU_TIMEOUT_RED)    return 'red';
-  if (diffMin > CPU_TIMEOUT_ORANGE) return 'orange';
-  if (diffMin > CPU_TIMEOUT_YELLOW) return 'yellow';
+  const t = ALERT_RULES.computer.cpu_update_timeout_min;
+  if (diffMin > t.red)    return 'red';
+  if (diffMin > t.orange) return 'orange';
+  if (diffMin > t.yellow) return 'yellow';
   return 'ok';
 }
 
@@ -148,11 +136,7 @@ function _renderUnifiedCard(item) {
   }).join('');
 
   // CPU 更新逾時時，在卡片最下方顯示對應等級的提示
-  const CPU_TIMEOUT_MINUTES = {
-    yellow: CPU_TIMEOUT_YELLOW,
-    orange: CPU_TIMEOUT_ORANGE,
-    red:    CPU_TIMEOUT_RED,
-  };
+  const CPU_TIMEOUT_MINUTES = ALERT_RULES.computer.cpu_update_timeout_min;
   const noServerTime = !item.server_time || isNaN(new Date(item.server_time).getTime());
   const cpuTimeoutText = noServerTime
     ? '無更新時間'
@@ -245,6 +229,7 @@ function _renderUnifiedGrid(items, diskError) {
 // ── 資料刷新 ──────────────────────────────────────────────
 async function _refreshData() {
   try {
+    await loadAlertRules();
     const data = await fetchComputerStatus();
     _renderUnifiedGrid(data.items, data.disk_error);
     _clearStatus();

@@ -7,9 +7,11 @@
  *
  * 燈號規則（依規格確認清單）：
  *   儀器：該組任一儀器 diff > threshold_red → 紅燈；否則綠燈。
- *        斷線 / NULL（diff > 14400 或無資料）視為正常（綠燈）。(A3 / A4)
- *   電腦：該科任一電腦 記憶體>80% / 磁碟使用率>99% / CPU LOAD_15>10 / 更新逾時>10分
+ *        斷線 / NULL（diff 超過斷線門檻或無資料）視為正常（綠燈）。(A3 / A4)
+ *   電腦：該科任一電腦 記憶體 / 磁碟使用率 / CPU LOAD_15 / 更新逾時 達紅燈門檻
  *        → 紅燈，並列出有問題的項目與數值；否則綠燈。(B2 / B3 / B4 / B5)
+ *   所有門檻統一由 config/alert_rules.yaml 設定，經 GET /api/v1/alert-rules
+ *   取得（見 api.js 的 ALERT_RULES）。
  *   資料拿不到（API 503 / disk_error）→ 整組灰燈 + 提示。(C3)
  */
 
@@ -37,13 +39,6 @@ const INSTRUMENT_GROUPS = [
 // STATION_NAME_MAP / DEPT_LABELS / DEPT_ORDER 皆定義於 labels.js，
 // 需確保 HTML 於本檔之前載入 labels.js。
 
-// ── 電腦門檻（紅燈級距，B2 / B3）──────────────────────────
-const MEM_RED = 80;            // 記憶體使用率 > 80%
-const DISK_USED_RED = 99;      // 磁碟使用率 > 99%（剩餘 < 1%）
-const CPU_LOAD15_RED = 10;     // LOAD_15 > 10
-const CPU_TIMEOUT_RED_MIN = 10; // CPU 更新逾時 > 10 分鐘
-
-const DISCONNECT_THRESHOLD_MIN = 14400;
 
 // ── 工具函式 ──────────────────────────────────────────────
 function _pad(n) { return String(n).padStart(2, '0'); }
@@ -112,25 +107,24 @@ function _groupKeyForInstrument(inst) {
 
 /**
  * 儀器是否「警示」= diff > threshold_red（A3）。
- * 斷線 / NULL（diff 為 null 或 > 14400）視為正常（A4），回傳 false。
+ * 斷線 / NULL（diff 為 null 或超過斷線門檻）視為正常（A4），回傳 false。
  */
 function _instrumentAlert(inst) {
   const diff = inst.diff_time_minutes;
-  if (diff == null || diff > DISCONNECT_THRESHOLD_MIN) return false;  // 斷線當綠燈
-  const red = inst.threshold_red ?? 20;
-  return diff > red;
+  if (diff == null || diff > ALERT_RULES.instrument.disconnect_minutes) return false;  // 斷線當綠燈
+  return diff > inst.threshold_red;
 }
 
 /**
  * 該群組是否「全部中斷」：群組內每一台儀器皆為逾時（diff > threshold_red）
- * 或斷線 / NULL（diff 為 null 或 > 14400）。空群組不算。
+ * 或斷線 / NULL（diff 為 null 或超過斷線門檻）。空群組不算。
  */
 function _groupAllDown(list) {
   if (list.length === 0) return false;
   return list.every(inst => {
     const diff = inst.diff_time_minutes;
-    if (diff == null || diff > DISCONNECT_THRESHOLD_MIN) return true;
-    return diff > (inst.threshold_red ?? 20);
+    if (diff == null || diff > ALERT_RULES.instrument.disconnect_minutes) return true;
+    return diff > inst.threshold_red;
   });
 }
 
@@ -236,30 +230,35 @@ function _renderInstruments(instruments, notices = []) {
  */
 function _computerProblems(item) {
   const problems = [];
+  const rules = ALERT_RULES;
+  const memRed = rules.computer.memory_used_pct.red;
+  const diskUsedRed = 100 - rules.computer.disk_free_pct.red;
+  const load15Red = rules.homepage.cpu_load15_red;
+  const timeoutRedMin = rules.homepage.cpu_update_timeout_min_red;
 
-  // 記憶體使用率 > 80%
-  if (item.memory_use != null && item.memory_use > MEM_RED) {
+  // 記憶體使用率 > 紅燈門檻
+  if (item.memory_use != null && item.memory_use > memRed) {
     problems.push(`記憶體 ${item.memory_use.toFixed(1)}%`);
   }
 
-  // CPU：LOAD_15 > 10 或 更新逾時 > 10 分（B2，任一即警示）
+  // CPU：LOAD_15 或 更新逾時 超過紅燈門檻（B2，任一即警示）
   const cpuIssues = [];
-  if (item.load_15 != null && item.load_15 > CPU_LOAD15_RED) {
+  if (item.load_15 != null && item.load_15 > load15Red) {
     cpuIssues.push(`負載15m ${item.load_15.toFixed(2)}`);
   }
   const timeoutMin = _cpuTimeoutMinutes(item.server_time);
   if (timeoutMin == null) {
     cpuIssues.push('更新逾時（無時間）');
-  } else if (timeoutMin > CPU_TIMEOUT_RED_MIN) {
+  } else if (timeoutMin > timeoutRedMin) {
     cpuIssues.push(`更新逾時 ${timeoutMin.toFixed(0)} 分`);
   }
   if (cpuIssues.length > 0) {
     problems.push(`CPU（${cpuIssues.join('、')}）`);
   }
 
-  // 磁碟使用率 > 99%（B5 顯示使用率）
+  // 磁碟使用率 > 紅燈門檻（B5 顯示使用率）
   for (const d of (item.disks || [])) {
-    if (d.used_pct != null && d.used_pct > DISK_USED_RED) {
+    if (d.used_pct != null && d.used_pct > diskUsedRed) {
       problems.push(`磁碟 ${d.file_system} ${d.used_pct.toFixed(1)}%`);
     }
   }
@@ -411,9 +410,10 @@ function _renderBar(label, value, maxValue, colors) {
 
 /* CPU 色階（依使用百分比估色長度） */
 function _cpuBarColor(pct) {
-  if (pct >= 80) return { bar: '#ef4444', val: '#ef4444' };
-  if (pct >= 60) return { bar: '#fb923c', val: '#fb923c' };
-  if (pct >= 40) return { bar: '#facc15', val: '#facc15' };
+  const t = ALERT_RULES.ranking.cpu_load1_bar_pct;
+  if (pct >= t.red)    return { bar: '#ef4444', val: '#ef4444' };
+  if (pct >= t.orange) return { bar: '#fb923c', val: '#fb923c' };
+  if (pct >= t.yellow) return { bar: '#facc15', val: '#facc15' };
   return { bar: '#4ade80', val: '#4ade80' };
 }
 
@@ -439,9 +439,10 @@ function _renderCpuTop5(computers) {
 }
 
 function _memBarColor(memPct) {
-  if (memPct > 80) return { bar: '#ef4444', val: '#ef4444' };
-  if (memPct > 70) return { bar: '#fb923c', val: '#fb923c' };
-  if (memPct > 60) return { bar: '#facc15', val: '#facc15' };
+  const t = ALERT_RULES.computer.memory_used_pct;
+  if (memPct > t.red)    return { bar: '#ef4444', val: '#ef4444' };
+  if (memPct > t.orange) return { bar: '#fb923c', val: '#fb923c' };
+  if (memPct > t.yellow) return { bar: '#facc15', val: '#facc15' };
   return { bar: '#4ade80', val: '#4ade80' };
 }
 
@@ -465,9 +466,10 @@ function _renderMemoryTop5(computers) {
 }
 
 function _diskBarColor(usedPct) {
-  if (usedPct > 99) return { bar: '#ef4444', val: '#ef4444' };
-  if (usedPct > 95) return { bar: '#fb923c', val: '#fb923c' };
-  if (usedPct > 90) return { bar: '#facc15', val: '#facc15' };
+  const t = ALERT_RULES.computer.disk_free_pct;  // 使用率 > 100 - 剩餘門檻
+  if (usedPct > 100 - t.red)    return { bar: '#ef4444', val: '#ef4444' };
+  if (usedPct > 100 - t.orange) return { bar: '#fb923c', val: '#fb923c' };
+  if (usedPct > 100 - t.yellow) return { bar: '#facc15', val: '#facc15' };
   return { bar: '#4ade80', val: '#4ade80' };
 }
 
@@ -523,6 +525,7 @@ async function _loadNoticesIfNeeded(instruments) {
 
 async function _refreshInstruments() {
   try {
+    await loadAlertRules();
     const data = await fetchCurrentStatus();
     const instruments = data.instruments || [];
     const notices = await _loadNoticesIfNeeded(instruments);
@@ -540,6 +543,7 @@ async function _refreshInstruments() {
  */
 async function _refreshComputers(instruments) {
   try {
+    await loadAlertRules();
     const data = await fetchComputerStatus();
     _renderComputers(data.items || [], instruments || []);
     _renderComputerRanking(data.items || []);
